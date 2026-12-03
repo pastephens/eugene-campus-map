@@ -587,7 +587,8 @@ function arrows(){
   });
 }
 /* view */
-var vb={x:0,y:0,w:1400,h:900},moved=false,MINW=170,MAXW=2000;
+var vb={x:0,y:0,w:1400,h:900},moved=false,MINW=170;
+function maxW(){return Math.max(2380,1840/Math.max(.3,aspect()))}
 function aspect(){var r=svg.getBoundingClientRect();return r.height/Math.max(1,r.width)}
 function apply(){
   var mx0=PX(EXT.x0)-120,mx1=PX(EXT.x1)+120,my0=-EXT.y1-120,my1=-EXT.y0+120;
@@ -609,10 +610,10 @@ function apply(){
   if(wavePat)wavePat.setAttribute("patternTransform","scale("+u.toFixed(4)+")");
   place();scaleBar(u);arrows();
 }
-function fit(w,cx,cy){w=Math.max(MINW,Math.min(MAXW,w));vb.w=w;vb.h=w*aspect();vb.x=cx-vb.w/2;vb.y=cy-vb.h/2;apply()}
+function fit(w,cx,cy){w=Math.max(MINW,Math.min(maxW(),w));vb.w=w;vb.h=w*aspect();vb.x=cx-vb.w/2;vb.y=cy-vb.h/2;apply()}
 function home(){fit(1100,PX(1900),PY(1000))}
 function zoomAt(px,py,f){var r=svg.getBoundingClientRect();var sx=vb.x+(px-r.left)/r.width*vb.w,sy=vb.y+(py-r.top)/r.height*vb.h;
-  var nw=Math.max(MINW,Math.min(MAXW,vb.w*f));f=nw/vb.w;vb.x=sx-(sx-vb.x)*f;vb.y=sy-(sy-vb.y)*f;vb.w=nw;vb.h=nw*aspect();apply()}
+  var nw=Math.max(MINW,Math.min(maxW(),vb.w*f));f=nw/vb.w;vb.x=sx-(sx-vb.x)*f;vb.y=sy-(sy-vb.y)*f;vb.w=nw;vb.h=nw*aspect();apply()}
 var ptrs={},startPt=null;
 svg.addEventListener("pointerdown",function(e){ptrs[e.pointerId]={x:e.clientX,y:e.clientY};moved=false;startPt={x:e.clientX,y:e.clientY}});
 svg.addEventListener("pointermove",function(e){
