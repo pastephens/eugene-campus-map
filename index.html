@@ -146,6 +146,7 @@ h1{font:700 27px/1 var(--script);font-style:italic;letter-spacing:.2px}
 #status{color:var(--muted);font-size:12.5px}
 .pill{border-color:#8A6B43;color:#4A3320;font-weight:600;background:rgba(255,255,255,.35)}
 .pill:active{background:rgba(138,107,67,.2)}
+.lid .lz{font-size:.62em;font-weight:700;letter-spacing:.2px}
 #arrows .aw{min-height:30px;gap:5px;padding:0 10px 0 4px;border-width:2px;border-radius:16px;opacity:.92}#arrows .aw .ar{width:21px;height:21px;border-radius:11px}#arrows .aw .ar svg{width:13px;height:13px}#arrows .aw .tx b{font:700 12.5px/1 var(--display)}#arrows .aw .tx small{display:none}
 .dock{background:#F6EDD6;border-top:2px solid #B79B66}
 .dest,.btn{background:var(--green);border-color:#3A6040;box-shadow:0 3px 10px rgba(60,40,10,.25)}
@@ -267,6 +268,7 @@ var HOURLY_PAY=["Know your license plate before you leave the car.",
   "The app can extend your time from your phone."];
 
 var PRICE={A:12,B:8,C:5};
+var ZL={"A-North":"North","A-Central":"Central","A-Mid":"Mid","B-North":"North","B-East":"East","B-South":"South","B-West":"West"};
 var ZNAME={"A-Central":"Zone A, Central","A-North":"Zone A, North","A-Mid":"Zone A, Mid","B-North":"Zone B, North","B-East":"Zone B, East","B-South":"Zone B, South","B-West":"Zone B, West","C":"Zone C"};
 var DAYS="7 am to 6 pm, Mon to Fri";
 
@@ -351,7 +353,8 @@ ROADS.forEach(function(r){if(!r.n)return;r.rs.forEach(function(p){
 
 var KIND={garage:{c:"var(--garage)",label:"Garage"},hourly:{c:"var(--hourly)",label:"Pay by hour"},
   permitA:{c:"var(--zA)",label:"Day permit, Zone A"},permitB:{c:"var(--zB)",label:"Day permit, Zone B"},permitC:{c:"var(--zC)",label:"Day permit, Zone C"},no:{c:"var(--no)",label:"Permit holders only"}};
-function colorOf(l){if(l.kind==='no'){var z=l.zone||'';return z==='O'?'var(--zO)':/^R/.test(z)?'var(--zR)':z==='A-SUP'?'var(--zA)':'var(--no)'}return KIND[l.kind].c}
+var BHUE={"B-North":"#8DB6F4","B-East":"#5C97EA","B-South":"#6FC1EA","B-West":"#8E9BEC"};
+function colorOf(l){if(l.kind==='permitB'&&BHUE[l.zone])return BHUE[l.zone];if(l.kind==='no'){var z=l.zone||'';return z==='O'?'var(--zO)':/^R/.test(z)?'var(--zR)':z==='A-SUP'?'var(--zA)':'var(--no)'}return KIND[l.kind].c}
 function kindLine(l){return KIND[l.kind].label}
 function visitorOK(l){return l.kind!=="no"}
 
@@ -530,7 +533,7 @@ function build(){
   (function(){var t=el("text",{x:PX(1600),y:PY(1743),class:"lm wn"},gt);t.textContent="Willamette River";bldLabels.push({t:t,m:true})})();
   (function(){var a=Math.atan2(-(BR.y2-BR.y1),(BR.x2-BR.x1)*KX)*180/Math.PI,mx=PX((BR.x1+BR.x2)/2),my=PY((BR.y1+BR.y2)/2);if(a>90)a-=180;if(a<-90)a+=180;
     var t=el("text",{x:mx,y:my,class:"lm",transform:"rotate("+a.toFixed(1)+" "+mx.toFixed(1)+" "+my.toFixed(1)+") translate(0 -14)"},gt);t.textContent="Footbridge";bldLabels.push({t:t,m:false})})();
-  LOTS.forEach(function(l){if(!l.tag)return;var t=el("text",{x:PX(l.cx),y:PY(l.cy),class:"lid"+(l.kind==="no"?" dimid":"")},gt);t.textContent=l.tag;lotLabels.push({t:t,l:l})});
+  LOTS.forEach(function(l){if(!l.tag)return;var t=el("text",{x:PX(l.cx),y:PY(l.cy),class:"lid"+(l.kind==="no"?" dimid":"")},gt);t.textContent=l.tag;var zl=ZL[l.zone];if(zl&&/^permit[AB]/.test(l.kind)){var ts=document.createElementNS("http://www.w3.org/2000/svg","tspan");ts.setAttribute("class","lz");ts.setAttribute("x",PX(l.cx));ts.setAttribute("dy","1.05em");ts.textContent=zl;t.appendChild(ts)}lotLabels.push({t:t,l:l})});
   paint();
 }
 function paint(){
@@ -685,9 +688,13 @@ function rowHTML(l,rank,dest){
    '<span class="t"><b>'+esc(l.name)+'</b><span>'+esc(kindLine(l))+' &middot; '+esc(l.cost)+walk+'</span></span><span aria-hidden="true">&rsaquo;</span></button>';
 }
 $("#btnList").onclick=function(){
-  var groups=[["garage","Garages"],["hourly","Pay by the hour, $3 / hour"],["permitA","Day permit, Zone A, $12"],["permitB","Day permit, Zone B, $8"],["permitC","Day permit, Zone C, $5"],["no","Permit holders only"]],h="";
+  var G=function(k){return function(l){return l.kind===k}},Z=function(z){return function(l){return l.zone===z}};
+  var groups=[[G("garage"),"Garages"],[G("hourly"),"Pay by the hour, $3 / hour"],
+    [Z("A-North"),"Zone A, North, $12"],[Z("A-Central"),"Zone A, Central, $12"],[Z("A-Mid"),"Zone A, Mid, $12"],
+    [Z("B-North"),"Zone B, North, $8"],[Z("B-East"),"Zone B, East, $8"],[Z("B-South"),"Zone B, South, $8"],[Z("B-West"),"Zone B, West, $8"],
+    [G("permitC"),"Day permit, Zone C, $5"],[G("no"),"Permit holders only"]],h="";
   groups.forEach(function(g){
-    var ls=LOTS.filter(function(l){return l.kind===g[0]}).sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true})});
+    var ls=LOTS.filter(function(l){return g[0](l)&&(l.kind!=="no"||g[1]==="Permit holders only")}).sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true})});
     if(ls.length)h+="<h3>"+g[1]+"</h3>"+ls.map(function(l){return rowHTML(l)}).join("");
   });
   openSheet({title:"All lots",sub:LOTS.length+" lots on UO's official map",html:h});

@@ -1,6 +1,6 @@
 /* App-shell cache so the map opens instantly and works with weak campus signal.
    Bump VERSION when index.html changes. */
-const VERSION = "uo-parking-v5";
+const VERSION = "uo-parking-v6";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
