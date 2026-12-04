@@ -26,7 +26,19 @@ Trees are decorative and generated; they are not data.
 
 ## How the data was pulled
 
-OSM layers were queried through Overpass (bounding box around the campus, late 2026), then simplified and packed by hand-run scripts that are not in this repo. UO lot and building data was read from map.uoregon.edu in the same period. The exact query text was not kept, so a refresh means re-querying: take highways, `building=*`, and the river from OSM for the extent below, and lots from the UO map.
+Houses and footpaths can be refreshed from OpenStreetMap with two scripts in `source/tools/` (Python standard library only):
+
+```
+python3 tools/fetch_osm.py      # downloads building and footpath ways from Overpass into osm_raw/
+python3 tools/pack_osm.py       # packs them into data/houses.txt and data/paths.txt
+python3 tools/pack_osm.py --selftest   # checks the encoders against the current data files
+```
+
+These scripts were written after the fact to match the existing files, not the ones used originally, so a refresh will not reproduce the current data exactly. The self-test confirms the packing formats round-trip: all 5,857 current house records and the path encoding. The download step was not run against a live server when it was written, so expect to adjust it if Overpass changes. The path filter is `highway=footway|path|pedestrian|steps|cycleway`, simplified to about 2 m.
+
+Not covered by the scripts: streets (`roads.json`), the river (`river.json`), landmarks, and everything from the UO map (lots, building footprints). Those were extracted by hand. For streets and the river, query OSM for the same area and match the existing JSON structure. For lots and buildings, re-read map.uoregon.edu. After any refresh, rebuild (below) and look at the map before publishing.
+
+The original pulls were in late 2026; exact dates were not kept.
 
 ## Coordinates and packing
 
