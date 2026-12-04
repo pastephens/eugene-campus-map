@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#154733">
+<title>UO Campus Parking</title>
+<!-- pwa:start -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="UO Parking">
+<!-- pwa:end -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Direction: highway-sign wayfinding. Deep green header, yellow marks, flat map with sign-colored lot badges.
+   Layout: full-height map, thumb-reach controls and bottom sheets at the bottom. */
+:root{
+  --ink:#14231B; --muted:#46564D; --paper:#EEF2EC; --panel:#FFFFFF; --line:#D3DCD1;
+  --green:#154733; --yellow:#FEE123;
+  --water:#BCD7E6; --road:#FFFFFF; --roadedge:#C3CDC1; --label:#2C3B32; --halo:#EEF2EC;
+  --garage:#154733; --hourly:#0B5F8A; --permitA:#7A3E00; --permitB:#B35C00; --free:#6B3FA0;
+  --warnbg:#FFF2B8; --warnink:#4F3C00; --stopbg:#FBE3E0; --stopink:#7A1B12;
+  --focus:#0B5F8A;
+  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ink:#E8EFE9; --muted:#A8B8AD; --paper:#0F1812; --panel:#1A2820; --line:#2D4034;
+    --water:#1B3748; --road:#2B3B31; --roadedge:#3A4E41; --label:#C9D8CD; --halo:#0F1812;
+    --warnbg:#3A3210; --warnink:#F4E39A; --stopbg:#3F1A16; --stopink:#FFC9C2; --focus:#7CC4EE;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --ink:#E8EFE9; --muted:#A8B8AD; --paper:#0F1812; --panel:#1A2820; --line:#2D4034;
+  --water:#1B3748; --road:#2B3B31; --roadedge:#3A4E41; --label:#C9D8CD; --halo:#0F1812;
+  --warnbg:#3A3210; --warnink:#F4E39A; --stopbg:#3F1A16; --stopink:#FFC9C2; --focus:#7CC4EE;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.4 var(--body);overscroll-behavior:none;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#app{height:100%;display:flex;flex-direction:column}
+
+/* header */
+.top{background:var(--green);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:10px;align-items:center;min-width:0}
+.mark{flex:none;width:38px;height:38px;border-radius:9px;background:var(--yellow);color:var(--green);display:grid;place-items:center;font:700 26px/1 var(--display)}
+h1{margin:0;font:700 21px/1.05 var(--display);letter-spacing:.2px;text-wrap:balance}
+#status{margin:2px 0 0;font-size:13px;line-height:1.25;color:#E6F0E9}
+.top-actions{display:flex;gap:6px;flex:none}
+.pill{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid rgba(255,255,255,.55);background:transparent;color:#fff;font-weight:600}
+.pill:active{background:rgba(255,255,255,.18)}
+
+/* map */
+#stage{position:relative;flex:1;min-height:0;background:var(--paper);touch-action:none}
+#map{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font:600 24px/1 var(--display);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.note{position:absolute;left:10px;top:10px;max-width:60%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12.5px;line-height:1.25;color:var(--muted)}
+
+/* map drawing */
+.bg{fill:var(--paper)} .water{fill:var(--water)}
+.road-edge{stroke:var(--roadedge);fill:none;stroke-linecap:round}
+.road{stroke:var(--road);fill:none;stroke-linecap:round}
+.rname{fill:var(--muted);font:600 16px var(--body);letter-spacing:.6px;text-anchor:middle}
+.wname{fill:var(--muted);font:italic 500 18px var(--body)}
+.pin{fill:var(--ink);stroke:var(--panel);stroke-width:3}
+.lm{fill:var(--label);font:600 20px var(--body);paint-order:stroke;stroke:var(--halo);stroke-width:5px;stroke-linejoin:round}
+.dest-star{fill:var(--yellow);stroke:var(--ink);stroke-width:3}
+.lot{cursor:pointer;transition:opacity .15s}
+.lot.dim{opacity:.22}
+.lot .box{stroke:var(--panel);stroke-width:3}
+.lot .id{fill:#fff;font:700 24px var(--display);text-anchor:middle}
+.lot .sub{fill:#fff;font:600 14px var(--body);text-anchor:middle;letter-spacing:.3px}
+.lot .ring{fill:none;stroke:var(--yellow);stroke-width:7;opacity:0}
+.lot.sel .ring,.lot.rk .ring{opacity:1}
+.lot.sel .ring{stroke:var(--ink);stroke-width:5}
+.lot .rk-dot{fill:var(--yellow);stroke:var(--ink);stroke-width:3;opacity:0}
+.lot .rk-n{fill:var(--ink);font:700 22px var(--display);text-anchor:middle;opacity:0}
+.lot.rk .rk-dot,.lot.rk .rk-n{opacity:1}
+.lot:focus-visible{outline:none}
+.lot:focus-visible .ring{opacity:1;stroke:var(--focus)}
+
+/* dock */
+.dock{background:var(--panel);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.dest{min-height:52px;border-radius:14px;border:2px solid var(--green);background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;font:700 19px var(--display);text-align:left}
+.dest small{font:500 14px var(--body);color:#DDEBE1;display:block}
+.dest .chev{font-size:22px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+.chip i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1px solid rgba(0,0,0,.25)}
+.chip[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+
+/* sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);color:var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.28);max-height:60%;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.sheet[hidden]{display:none}
+.sheet-open .note{display:none}
+.grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;flex:none}
+.sh-head{display:flex;gap:12px;align-items:center;padding:10px 16px 8px;flex:none}
+.sh-head h2{margin:0;font:700 24px/1.1 var(--display);flex:1;min-width:0;text-wrap:balance}
+.sh-head p{margin:2px 0 0;color:var(--muted);font-size:14px}
+.x{flex:none;width:46px;height:46px;border-radius:23px;border:1px solid var(--line);background:var(--paper);font-size:22px}
+.sh-body{overflow:auto;padding:4px 16px 16px;-webkit-overflow-scrolling:touch}
+.badge{flex:none;min-width:58px;height:50px;padding:0 10px;border-radius:10px;color:#fff;display:grid;place-items:center;font:700 24px var(--display);border:3px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.price{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:4px 0 10px}
+.price b{font:700 34px/1 var(--display)}
+.price span{color:var(--muted)}
+.check{background:var(--warnbg);color:var(--warnink);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:15px}
+.stop{background:var(--stopbg);color:var(--stopink)}
+h3{margin:14px 0 6px;font:700 14px var(--body);text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}
+ol.steps,ul.plain{margin:0;padding-left:22px}
+ol.steps li,ul.plain li{margin:4px 0}
+dl.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}
+dl.facts dt{color:var(--muted)} dl.facts dd{margin:0;font-weight:500}
+.go{display:flex;gap:8px;margin:14px 0 6px}
+.btn{flex:1;min-height:54px;border-radius:14px;border:2px solid var(--green);background:var(--green);color:#fff;font:700 19px var(--display);display:grid;place-items:center;text-decoration:none;text-align:center}
+.btn.alt{background:var(--panel);color:var(--ink);border-color:var(--ink);flex:.7}
+.navnote{font-size:13.5px;color:var(--muted);margin:0 0 6px}
+.row{width:100%;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
+.row .t{flex:1;min-width:0} .row .t b{display:block;font:700 18px var(--display)} .row .t span{color:var(--muted);font-size:14px}
+.row .badge{height:44px;min-width:54px;font-size:21px}
+.row .rank{flex:none;width:30px;height:30px;border-radius:15px;background:var(--yellow);color:#14231B;font:700 18px var(--display);display:grid;place-items:center;border:2px solid #14231B}
+.linkrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.linkrow a{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--ink);display:inline-flex;align-items:center;text-decoration:none;font-weight:600}
+.src{font-size:13px;color:var(--muted);margin-top:14px}
+@media (min-width:700px){.sheet{left:50%;right:auto;width:560px;transform:translateX(-50%)}}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(20px);opacity:0}}@media (min-width:700px){.sheet{animation:none}}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">P</div>
+      <div><h1>UO Campus Parking</h1><p id="status"></p></div>
+    </div>
+    <div class="top-actions">
+      <button class="pill" id="btnRules" type="button">Rules</button>
+      <button class="pill" id="btnList" type="button">List</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <svg id="map" viewBox="0 0 700 520" role="group" aria-label="Schematic map of University of Oregon campus parking lots"></svg>
+    <div class="note">Schematic map, not to scale. Follow posted signs.</div>
+    <div class="zoom">
+      <button id="zin" type="button" aria-label="Zoom in">+</button>
+      <button id="zout" type="button" aria-label="Zoom out">&minus;</button>
+      <button id="zreset" type="button" aria-label="Reset map view">&#8982;</button>
+    </div>
+  </main>
+
+  <nav class="dock" aria-label="Map controls">
+    <button class="dest" id="btnDest" type="button"><span><small id="destSmall">Pick a destination for the closest lots</small><span id="destName">Where are you going?</span></span><span class="chev" aria-hidden="true">&#9662;</span></button>
+    <div class="chips" id="chips" role="group" aria-label="Filter lots by type"></div>
+  </nav>
+
+  <section id="sheet" class="sheet" role="dialog" aria-modal="false" aria-labelledby="shTitle" hidden>
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sh-head"><div id="shBadge"></div><div style="flex:1;min-width:0"><h2 id="shTitle"></h2><p id="shSub"></p></div><button class="x" id="shClose" type="button" aria-label="Close">&times;</button></div>
+    <div class="sh-body" id="shBody"></div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- Data ----------
+   Positions are schematic (x east, y south, 1000x760 canvas), placed from UO's published
+   descriptions of where each lot sits. They are NOT surveyed coordinates. */
+var PORTAL="https://uoregon.aimsparking.com";
+var AMP="https://aimsmobilepay.com/";
+var OFFICIAL_MAP="https://mapapps.uoregon.edu/campusmaps/parkingmap.pdf";
+
+var ZONE_PAY=["Know your license plate. Permits are tied to the plate.",
+  "Buy the day permit online at uoregon.aimsparking.com with a card, before you park.",
+  "It is valid only today and only in this zone. Sales are limited, so buy early."];
+var HOURLY_PAY=["Know your license plate before you leave the car.",
+  "Pay at a pay station (card, cash or quarters) or with the AMP Park app or aimsmobilepay.com.",
+  "The app can extend your time from your phone."];
+
+function permit(id,zone,x,y,sub,where,nav,navLabel,extra){
+  var price=zone==="A"?12:8;
+  return {id:id,name:id.indexOf("Lot")===0||/^\d/.test(id)?"Lot "+id:id,tag:id,sub:sub||("Zone "+zone),kind:"permit",zone:zone,x:x,y:y,w:84,h:50,
+    cost:"$"+price,costNote:"day permit, Zone "+zone,pay:ZONE_PAY,
+    facts:[["Zone",(zone==="A"?"A Central ($12)":"B ($8)")],["Where",where],["Enforced","7 am to 6 pm, Mon to Fri"],["Overnight","No parking 12 am to 5 am"]],
+    check:extra||"",nav:nav,navLabel:navLabel};
+}
+
+var LOTS=[
+ {id:"13th",name:"13th Ave Garage",tag:"13th Ave",sub:"GARAGE",kind:"garage",x:735,y:420,w:116,h:58,
+  cost:"$3 / hour",costNote:"$18 daily maximum",
+  pay:["Pay by card at the exit, or at the central kiosks (cash or card).","Day permits are not valid in this garage."],
+  facts:[["Height limit","8 ft 2 in"],["Address","1355 Columbia St"],["Entrance","Off 13th Ave, under the Ford Alumni Center"],["Overnight","No parking 12 am to 5 am"]],
+  check:"Closest garage to the center of campus. On Matthew Knight Arena event days expect traffic and doubled fines nearby.",
+  nav:"1355 Columbia St, Eugene, OR 97403",navLabel:"the garage address"},
+ {id:"Millrace",name:"Millrace Drive Garage",tag:"Millrace",sub:"GARAGE",kind:"garage",x:862,y:205,w:116,h:58,
+  cost:"$12 / day",costNote:"flat rate",
+  pay:["Pay by credit card when you enter. Cards only.","Day permits are not valid in this garage."],
+  facts:[["Height limit","7 ft 0 in"],["Address","1625 Millrace Dr"],["Location","Next to the Knight Campus"],["Walk","About 6 minutes to campus"],["Overnight","No parking 12 am to 5 am"]],
+  check:"Cheapest all-day option near campus, but low clearance: tall vans and trucks may not fit.",
+  nav:"1625 Millrace Dr, Eugene, OR 97403",navLabel:"the garage address"},
+ {id:"37",name:"Lot 37",tag:"37",sub:"Free wknds",kind:"free",x:690,y:285,w:84,h:50,
+  cost:"Free on weekends",costNote:"no payment or permit",
+  pay:["UO Admissions says no payment, permit or validation is needed on weekends.","If the lot is full, use the 13th Ave Garage."],
+  facts:[["Where","West of the Ford Alumni Center, on 13th Ave near the garage entrance"],["Weekdays","Rules not confirmed here"]],
+  check:"Weekday rules for this lot are not confirmed. Read the posted signs before you leave the car.",
+  nav:"1720 E 13th Ave, Eugene, OR 97403",navLabel:"the Ford Alumni Center next to the lot"},
+ {id:"15",name:"Lot 15",tag:"15",sub:"Pay hourly",kind:"hourly",x:590,y:225,w:84,h:50,
+  cost:"$3 / hour",costNote:"pay by hour",pay:HOURLY_PAY,
+  facts:[["Where","East of the Jaqua Academic Center"],["Pay hours","7 am to 6 pm, Mon to Sat"],["Overnight","No parking 12 am to 5 am"]],
+  check:"An older UO event guide lists this lot as pay-to-park and excludes it from visitor day permits. Confirm on the sign.",
+  nav:"Jaqua Academic Center, University of Oregon, Eugene, OR",navLabel:"the Jaqua Academic Center next to the lot"},
+ {id:"29A",name:"Lot 29A",tag:"29A",sub:"Pay hourly",kind:"hourly",x:420,y:402,w:84,h:50,
+  cost:"$3 / hour",costNote:"pay by hour",pay:HOURLY_PAY,
+  facts:[["Where","South of the EMU"],["Address","1439 University St"],["Pay hours","7 am to 6 pm, Mon to Sat"],["Overnight","No parking 12 am to 5 am"]],
+  check:"Listed as pay-to-park in an older UO guide. Zone A Central spaces are close by, so read the sign before you pay.",
+  nav:"1439 University St, Eugene, OR 97403",navLabel:"the lot address"},
+ {id:"20",name:"Lot 20",tag:"20",sub:"Pay hourly",kind:"hourly",x:320,y:502,w:84,h:50,
+  cost:"$3 / hour",costNote:"pay by hour",pay:HOURLY_PAY,
+  facts:[["Where","South of the Knight Library"],["Pay hours","7 am to 6 pm, Mon to Sat"],["Note","UO calls this the closest hourly lot to the library"]],
+  check:"Access to this lot is limited. Follow the signs from the street.",
+  nav:"Knight Library, University of Oregon, Eugene, OR",navLabel:"the Knight Library next to the lot"},
+ permit("A-Central","A",340,340,"Zone A","University St and the area around the EMU","1395 University St, Eugene, OR 97403","the EMU, next to these spaces","Includes spaces on University St. Zone A is the closest and most expensive zone."),
+ permit("B-East","B",620,460,"Zone B","Lots around Unthank Hall","1420 Columbia St, Eugene, OR 97403","Unthank Hall, next to these lots","This is a zone, not one lot. Arena event days bring heavy traffic and doubled fines."),
+ permit("6A","B",330,200,"B West","North of the EMU, near Lillis and Lokey","Lillis Business Complex, University of Oregon, Eugene, OR","Lillis, the nearest landmark"),
+ permit("6B","B",330,262,"B West","North of the EMU, near Lillis and Lokey","Lillis Business Complex, University of Oregon, Eugene, OR","Lillis, the nearest landmark"),
+ permit("7B","B",425,205,"B West","North of the EMU, near Lillis and Lokey","Lillis Business Complex, University of Oregon, Eugene, OR","Lillis, the nearest landmark"),
+ permit("42","B",480,300,"B West","Between Lillis and the EMU","Lillis Business Complex, University of Oregon, Eugene, OR","Lillis, the nearest landmark","UO suggests Lots 16A and 42 for visitors going to the Knight Library."),
+ permit("16B","B",515,375,"B West","East of the EMU","E 14th Ave, Eugene, OR 97403","E 14th Ave, near the lot"),
+ permit("16A","B",515,430,"B West","On E 14th Ave","E 14th Ave, Eugene, OR 97403","E 14th Ave, where the lot sits","UO suggests Lots 16A and 42 for visitors going to the Knight Library."),
+ permit("17","B",255,562,"B South","South of the Knight Library","Knight Library, University of Oregon, Eugene, OR","the Knight Library, the nearest landmark","An older UO guide lists some Lot 17 spaces as pay-to-park. Read the sign."),
+ permit("18","B",350,567,"B South","South of the Knight Library","Knight Library, University of Oregon, Eugene, OR","the Knight Library, the nearest landmark"),
+ permit("40","B",445,567,"B South","South of campus","Knight Library, University of Oregon, Eugene, OR","the Knight Library, the nearest landmark")
+];
+
+(function(){var a=byId("A-Central"),b=byId("B-East");
+ a.tag="A";a.sub="Central";a.name="Zone A Central (EMU area)";
+ b.tag="B";b.sub="East";b.name="Zone B East (Unthank Hall)";})();
+
+var DEST=[
+ {id:"lib",name:"Knight Library",x:310,y:420,lx:-14,ly:7,a:"end",nav:"1501 Kincaid St, Eugene, OR 97403"},
+ {id:"emu",name:"EMU (student union)",short:"EMU",x:430,y:345,lx:14,ly:7,a:"start",nav:"1395 University St, Eugene, OR 97403"},
+ {id:"lil",name:"Lillis Business Complex",short:"Lillis",x:505,y:248,lx:-14,ly:7,a:"end",nav:"Lillis Business Complex, University of Oregon, Eugene, OR"},
+ {id:"kc",name:"Knight Campus",x:760,y:172,lx:-14,ly:-6,a:"end",nav:"Phil and Penny Knight Campus, Eugene, OR"},
+ {id:"hay",name:"Hayward Field",x:600,y:510,lx:14,ly:7,a:"start",nav:"Hayward Field, Eugene, OR"},
+ {id:"unt",name:"Unthank Hall / Welcome Center",short:"Unthank Hall",x:610,y:395,lx:20,ly:-24,a:"middle",nav:"1420 Columbia St, Eugene, OR 97403"},
+ {id:"arn",name:"Matthew Knight Arena",short:"Knight Arena",x:830,y:335,lx:0,ly:32,a:"middle",nav:"1776 E 13th Ave, Eugene, OR 97403"}
+];
+
+var KIND={garage:{c:"var(--garage)",label:"Garage"},hourly:{c:"var(--hourly)",label:"Pay by hour"},
+          permit:{c:"var(--permitB)",label:"Day permit"},free:{c:"var(--free)",label:"Free weekends"}};
+function colorOf(l){return l.kind==="permit"?(l.zone==="A"?"var(--permitA)":"var(--permitB)"):KIND[l.kind].c}
+function kindLine(l){return l.kind==="permit"?("Day permit, "+(l.zone==="A"?"Zone A":"Zone B")):KIND[l.kind].label}
+
+/* ---------- helpers ---------- */
+var $=function(s){return document.querySelector(s)};
+var svg=$("#map"), NS="http://www.w3.org/2000/svg";
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var state={filter:"all",dest:null,sel:null,ranks:{}};
+
+/* ---------- map ---------- */
+var W=1000,H=760;
+function road(d,w){el("path",{d:d,"stroke-width":w+6,class:"road-edge"},g0);el("path",{d:d,"stroke-width":w,class:"road"},g0)}
+var g0;
+function build(){
+  svg.innerHTML="";
+  el("rect",{x:-200,y:-200,width:1400,height:1160,class:"bg"},svg);
+  g0=el("g",{},svg);
+  el("path",{d:"M700 -200 L1200 -200 L1200 330 L1000 330 Q960 150 700 0 Z",class:"water"},g0);
+  el("text",{x:965,y:70,class:"wname"},g0).textContent="Willamette River";
+  road("M40 190 L540 170 Q820 160 910 335 L990 480",20);
+  road("M240 335 L895 335",16); road("M200 455 L900 455",16); road("M100 630 L720 630",16);
+  road("M380 150 L380 640",14); road("M545 150 L545 640",14); road("M250 150 L250 640",14);
+  var rn=[["Franklin Blvd",300,168,-2],["E 13th Ave",300,330,0],["E 15th Ave",300,450,0],["E 18th Ave",260,625,0],["University St",392,600,-90],["Agate St",557,610,-90],["Kincaid St",262,600,-90]];
+  rn.forEach(function(r){var t=el("text",{x:r[1],y:r[2],class:"rname",transform:"rotate("+r[3]+" "+r[1]+" "+r[2]+")"},g0);t.textContent=r[0]});
+  var gd=el("g",{},svg);
+  DEST.forEach(function(d){
+    var g=el("g",{},gd);el("circle",{cx:d.x,cy:d.y,r:7,class:"pin"},g);
+    var t=el("text",{x:d.x+d.lx,y:d.y+d.ly,"text-anchor":d.a,class:"lm"},g);t.textContent=d.short||d.name;
+  });
+  var gl=el("g",{id:"lots"},svg);
+  LOTS.forEach(function(l){
+    var g=el("g",{class:"lot",transform:"translate("+l.x+" "+l.y+")",role:"button",tabindex:"0","data-id":l.id,
+      "aria-label":l.name+". "+kindLine(l)+". "+l.cost+(l.costNote?", "+l.costNote:"")},gl);
+    var hw=l.w/2,hh=l.h/2;
+    el("rect",{x:-hw-6,y:-hh-6,width:l.w+12,height:l.h+12,rx:15,class:"ring"},g);
+    el("rect",{x:-hw,y:-hh,width:l.w,height:l.h,rx:10,class:"box",fill:colorOf(l)},g);
+    var big=l.tag.length>5;
+    el("text",{x:0,y:big?-1:-1,class:"id","font-size":big?21:l.tag.length>3?22:25},g).textContent=l.tag;
+    el("text",{x:0,y:hh-9,class:"sub"},g).textContent=l.sub;
+    el("circle",{cx:hw-2,cy:-hh+2,r:15,class:"rk-dot"},g);
+    el("text",{x:hw-2,y:-hh+9,class:"rk-n"},g);
+    g.addEventListener("click",function(){if(!moved)openLot(l.id)});
+    g.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();openLot(l.id)}});
+  });
+  var gs=el("g",{id:"star"},svg);
+  paint();
+}
+function paint(){
+  document.querySelectorAll(".lot").forEach(function(g){
+    var id=g.getAttribute("data-id"),l=byId(id);
+    var vis=state.filter==="all"||l.kind===state.filter;
+    g.classList.toggle("dim",!vis);
+    g.classList.toggle("sel",state.sel===id);
+    var r=state.ranks[id];g.classList.toggle("rk",!!r);
+    var n=g.querySelector(".rk-n");n.textContent=r||"";
+  });
+  var gs=$("#star");gs.innerHTML="";
+  if(state.dest){var d=state.dest;
+    el("path",{d:"M0 -17 L5 -6 L17 -5 L8 3 L11 15 L0 9 L-11 15 L-8 3 L-17 -5 L-5 -6 Z",class:"dest-star",transform:"translate("+d.x+" "+(d.y-2)+")"},gs);}
+}
+function byId(id){for(var i=0;i<LOTS.length;i++)if(LOTS[i].id===id)return LOTS[i]}
+
+/* view */
+var vb={x:0,y:0,w:700,h:520},moved=false;
+function aspect(){var r=svg.getBoundingClientRect();return r.height/Math.max(1,r.width)}
+function apply(){svg.setAttribute("viewBox",vb.x.toFixed(1)+" "+vb.y.toFixed(1)+" "+vb.w.toFixed(1)+" "+vb.h.toFixed(1))}
+function fit(w,cx,cy){w=Math.max(260,Math.min(1100,w));vb.w=w;vb.h=w*aspect();vb.x=cx-vb.w/2;vb.y=cy-vb.h/2;apply()}
+function home(){fit(730,566,395)}
+function zoomAt(px,py,f){var r=svg.getBoundingClientRect();var sx=vb.x+(px-r.left)/r.width*vb.w,sy=vb.y+(py-r.top)/r.height*vb.h;
+  var nw=Math.max(260,Math.min(1100,vb.w*f));f=nw/vb.w;vb.x=sx-(sx-vb.x)*f;vb.y=sy-(sy-vb.y)*f;vb.w=nw;vb.h=nw*aspect();apply()}
+var ptrs={},last=null,startPt=null;
+svg.addEventListener("pointerdown",function(e){ptrs[e.pointerId]={x:e.clientX,y:e.clientY};moved=false;startPt={x:e.clientX,y:e.clientY};last=null});
+svg.addEventListener("pointermove",function(e){
+  var p=ptrs[e.pointerId];if(!p)return;var ids=Object.keys(ptrs);
+  if(ids.length===1){
+    var dx=e.clientX-p.x,dy=e.clientY-p.y;
+    if(!moved&&Math.hypot(e.clientX-startPt.x,e.clientY-startPt.y)<7)return;
+    if(!moved){moved=true;try{svg.setPointerCapture(e.pointerId)}catch(_){}}
+    var r=svg.getBoundingClientRect();vb.x-=dx/r.width*vb.w;vb.y-=dy/r.height*vb.h;apply();
+    p.x=e.clientX;p.y=e.clientY;
+  }else if(ids.length===2){
+    moved=true;var a=ptrs[ids[0]],b=ptrs[ids[1]];
+    var d0=Math.hypot(a.x-b.x,a.y-b.y);
+    p.x=e.clientX;p.y=e.clientY;
+    var d1=Math.hypot(a.x-b.x,a.y-b.y);
+    if(d0>0&&d1>0)zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d0/d1);
+  }
+});
+function up(e){delete ptrs[e.pointerId];if(Object.keys(ptrs).length===0)setTimeout(function(){moved=false},0)}
+svg.addEventListener("pointerup",up);svg.addEventListener("pointercancel",up);
+svg.addEventListener("wheel",function(e){e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY>0?1.15:1/1.15)},{passive:false});
+svg.addEventListener("click",function(e){if(!moved&&!e.target.closest(".lot")&&!sheet.hidden&&state.sel){closeSheet()}});
+$("#zin").onclick=function(){var r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1/1.3)};
+$("#zout").onclick=function(){var r=svg.getBoundingClientRect();zoomAt(r.left+r.width/2,r.top+r.height/2,1.3)};
+$("#zreset").onclick=function(){state.dest=null;state.ranks={};setDestLabel();paint();home()};
+window.addEventListener("resize",function(){vb.h=vb.w*aspect();apply()});
+
+/* ---------- sheet ---------- */
+var sheet=$("#sheet"),shBody=$("#shBody");
+function openSheet(o){
+  $("#shBadge").innerHTML=o.badge||"";$("#shTitle").textContent=o.title;$("#shSub").textContent=o.sub||"";
+  shBody.innerHTML=o.html;shBody.scrollTop=0;sheet.hidden=false;$("#app").classList.add("sheet-open");$("#shClose").focus({preventScroll:true});
+  shBody.querySelectorAll("[data-lot]").forEach(function(b){b.onclick=function(){openLot(b.getAttribute("data-lot"),true)}});
+  shBody.querySelectorAll("[data-dest]").forEach(function(b){b.onclick=function(){pickDest(b.getAttribute("data-dest"))}});
+  var clr=shBody.querySelector("[data-clear]");if(clr)clr.onclick=function(){$("#zreset").onclick();closeSheet()};
+}
+function closeSheet(){sheet.hidden=true;$("#app").classList.remove("sheet-open");state.sel=null;paint()}
+$("#shClose").onclick=closeSheet;
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&!sheet.hidden)closeSheet()});
+
+function badgeHTML(l){return '<div class="badge" style="background:'+colorOf(l)+'">'+esc(l.tag)+'</div>'}
+function navURL(q){return "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination="+encodeURIComponent(q)}
+function appleURL(q){return "https://maps.apple.com/?dirflg=d&daddr="+encodeURIComponent(q)}
+
+function openLot(id,keepFocus){
+  var l=byId(id);state.sel=id;paint();
+  var h='<div class="price"><b>'+esc(l.cost)+'</b><span>'+esc(l.costNote||"")+'</span></div>';
+  h+='<div class="go"><a class="btn" target="_blank" rel="noopener" href="'+navURL(l.nav)+'">Navigate</a><a class="btn alt" target="_blank" rel="noopener" href="'+appleURL(l.nav)+'">Apple Maps</a></div>';
+  h+='<p class="navnote">Directions go to '+esc(l.navLabel)+'. Look for the lot number on the sign at the entrance.</p>';
+  if(l.check)h+='<div class="check">'+esc(l.check)+'</div>';
+  h+='<h3>How to pay</h3><ol class="steps">'+l.pay.map(function(s){return "<li>"+esc(s)+"</li>"}).join("")+"</ol>";
+  h+='<h3>Details</h3><dl class="facts">'+l.facts.map(function(f){return "<dt>"+esc(f[0])+"</dt><dd>"+esc(f[1])+"</dd>"}).join("")+"</dl>";
+  if(l.kind==="permit")h+='<div class="linkrow"><a target="_blank" rel="noopener" href="'+PORTAL+'">Buy day permit</a></div>';
+  if(l.kind==="hourly")h+='<div class="linkrow"><a target="_blank" rel="noopener" href="'+AMP+'">Pay online (AMP)</a></div>';
+  h+='<p class="src">Rates read from UO Transportation Services on Dec 1, 2026. Posted signs always win.</p>';
+  openSheet({badge:badgeHTML(l),title:l.name,sub:kindLine(l),html:h});
+  vb.x=l.x-vb.w/2;vb.y=l.y-vb.h*0.17;apply();
+}
+
+function rowHTML(l,rank){
+  return '<button class="row" type="button" data-lot="'+esc(l.id)+'">'+(rank?'<span class="rank">'+rank+'</span>':'')+badgeHTML(l)+
+   '<span class="t"><b>'+esc(l.name)+'</b><span>'+esc(kindLine(l))+' &middot; '+esc(l.cost)+'</span></span><span aria-hidden="true">&rsaquo;</span></button>';
+}
+$("#btnList").onclick=function(){
+  var order=["garage","hourly","permit","free"],h="";
+  order.forEach(function(k){
+    var ls=LOTS.filter(function(l){return l.kind===k});if(!ls.length)return;
+    h+="<h3>"+({garage:"Garages",hourly:"Pay by the hour, $3 / hour",permit:"Day permit zones",free:"Free on weekends"})[k]+"</h3>"+ls.map(function(l){return rowHTML(l)}).join("");
+  });
+  openSheet({title:"All lots",sub:LOTS.length+" lots and zones on this map",html:h});
+};
+
+/* destinations */
+function dist(d,l){return Math.hypot(d.x-l.x,d.y-l.y)}
+function nearest(d,n){
+  var pool=LOTS.filter(function(l){return state.filter==="all"||l.kind===state.filter});
+  return pool.slice().sort(function(a,b){return dist(d,a)-dist(d,b)}).slice(0,n);
+}
+function setDestLabel(){
+  $("#destName").textContent=state.dest?state.dest.name:"Where are you going?";
+  $("#destSmall").textContent=state.dest?"Showing the 3 closest lots. Tap to change.":"Pick a destination for the closest lots";
+}
+$("#btnDest").onclick=function(){
+  var h=DEST.map(function(d){return '<button class="row" type="button" data-dest="'+d.id+'"><span class="t"><b>'+esc(d.name)+'</b></span><span aria-hidden="true">&rsaquo;</span></button>'}).join("");
+  if(state.dest)h+='<div class="linkrow"><a href="#" data-clear>Clear destination</a></div>';
+  openSheet({title:"Where are you going?",sub:"We rank lots by distance on this schematic",html:h});
+  var c=shBody.querySelector("[data-clear]");if(c)c.addEventListener("click",function(e){e.preventDefault()});
+};
+function pickDest(id){
+  var d=DEST.filter(function(x){return x.id===id})[0];state.dest=d;state.ranks={};
+  var top=nearest(d,3);top.forEach(function(l,i){state.ranks[l.id]=i+1});
+  setDestLabel();state.sel=null;paint();
+  var xs=[d.x].concat(top.map(function(l){return l.x})),ys=[d.y].concat(top.map(function(l){return l.y}));
+  var minx=Math.min.apply(null,xs),maxx=Math.max.apply(null,xs),miny=Math.min.apply(null,ys),maxy=Math.max.apply(null,ys);
+  var asp=aspect(),w=Math.max(440,(maxx-minx)+200);w=Math.max(w,((maxy-miny)+170)/(asp*0.34));
+  fit(w,(minx+maxx)/2,0);vb.y=miny-85;apply();
+  var h='<p class="navnote">Closest on the map to '+esc(d.name)+'. Walking distance is not measured here.</p>'+top.map(function(l,i){return rowHTML(l,i+1)}).join("");
+  h+='<div class="go"><a class="btn alt" style="flex:1" target="_blank" rel="noopener" href="'+navURL(d.nav)+'">Directions to '+esc(d.short||d.name)+'</a></div>';
+  openSheet({title:"Park near "+(d.short||d.name),sub:"Closest 3 lots",html:h});
+  state.sel=null;paint();
+}
+
+/* chips */
+var CH=[["all","All",null],["garage","Garages","var(--garage)"],["hourly","Pay by hour","var(--hourly)"],["permit","Day permit","var(--permitB)"],["free","Free weekends","var(--free)"]];
+var chips=$("#chips");
+CH.forEach(function(c){
+  var b=document.createElement("button");b.type="button";b.className="chip";b.setAttribute("aria-pressed",c[0]==="all"?"true":"false");b.dataset.f=c[0];
+  b.innerHTML=(c[2]?'<i style="background:'+c[2]+'"></i>':'')+esc(c[1]);
+  b.onclick=function(){state.filter=c[0];chips.querySelectorAll(".chip").forEach(function(x){x.setAttribute("aria-pressed",x.dataset.f===c[0]?"true":"false")});
+    if(state.dest){state.ranks={};nearest(state.dest,3).forEach(function(l,i){state.ranks[l.id]=i+1})}paint()};
+  chips.appendChild(b);
+});
+
+/* rules */
+$("#btnRules").onclick=function(){
+  var h='<div class="check stop"><b>Almost all UO parking needs a permit or payment.</b> No parking anywhere on campus from 12 am to 5 am without an overnight permit.</div>'+
+  '<h3>When you pay</h3><ul class="plain"><li>Permit zones (A, B, C): permit needed 7 am to 6 pm, Monday to Friday, except university holidays.</li><li>Pay by the hour: payment needed 7 am to 6 pm, Monday to Saturday.</li><li>Residential (R) zones: permit needed at all times.</li></ul>'+
+  '<h3>Visiting for the day</h3><ul class="plain"><li><b>Hourly:</b> $3 an hour. Pay at a pay station or in the AMP Park app.</li><li><b>Day permit:</b> Zone A $12, Zone B $8, Zone C $5. Valid only on the day you buy it and only in that zone. Zone C lots ring the edge of campus; C day permits work in any C lot except Millrace Garage.</li><li><b>Garages:</b> 13th Ave Garage $3 an hour ($18 max). Millrace Garage $12 a day.</li></ul>'+
+  '<h3>Before you drive</h3><ul class="plain"><li>Know your license plate. Parking is tracked by plate, not by a hanging tag.</li><li>Buy a day permit first. Sales are limited by lot capacity and can sell out.</li><li>Overnight visitor permits for specific lots cost $20 and last 24 hours.</li><li>Fines double during Matthew Knight Arena events.</li></ul>'+
+  '<h3>Disabled placard</h3><ul class="plain"><li>You need your DMV placard and a UO permit for ADA spaces in permit lots. Visitors can buy a visitor permit for any zone.</li><li>Placard holders can park in hourly pay spaces without paying, except in the two garages.</li></ul>'+
+  '<div class="linkrow"><a target="_blank" rel="noopener" href="'+PORTAL+'">Buy day permit</a><a target="_blank" rel="noopener" href="'+AMP+'">Pay hourly</a><a target="_blank" rel="noopener" href="'+OFFICIAL_MAP+'">Official parking map (PDF)</a></div>'+
+  '<p class="src">Questions: UO Transportation Services, 541-346-5444, transportation@uoregon.edu. This is an unofficial guide built from transportation.uoregon.edu, read Dec 1, 2026. Lot positions are approximate; the official map is the reference.</p>';
+  openSheet({title:"Parking rules in 30 seconds",sub:"Eugene campus",html:h});
+};
+
+/* live status in Pacific time */
+function status(){
+  var s="";
+  try{
+    var p=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",weekday:"short",hour:"numeric",minute:"numeric",hour12:false}).formatToParts(new Date());
+    var o={};p.forEach(function(x){o[x.type]=x.value});
+    var hr=parseInt(o.hour,10)%24,day=o.weekday,wk=["Mon","Tue","Wed","Thu","Fri"].indexOf(day)>-1;
+    if(hr<5)s="No parking on campus until 5 am without an overnight permit.";
+    else if(day==="Sun")s="Sunday: zone lots and pay lots are free unless posted.";
+    else if(day==="Sat")s=hr>=7&&hr<18?"Saturday: pay-by-hour spaces charge until 6 pm. Permit lots are free.":"Saturday: pay-by-hour spaces are free right now.";
+    else if(wk&&hr>=7&&hr<18)s="Permit or payment needed right now, until 6 pm.";
+    else s=hr<7?"Lots are free until 7 am. Garages: pay as posted.":"After 6 pm: lots are free. No parking 12 to 5 am.";
+  }catch(_){s="Pay or permit needed Mon to Sat, 7 am to 6 pm."}
+  $("#status").textContent=s;
+}
+
+build();home();setDestLabel();status();setInterval(status,60000);
+/* pwa:start */
+if("serviceWorker" in navigator&&location.protocol==="https:"){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
+/* pwa:end */
+})();
+</script>
+</body>
+</html>
